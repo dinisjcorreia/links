@@ -234,11 +234,6 @@ export async function reorderFolder(formData: FormData) {
     return { error: 'Failed to reorder folders' }
   }
 
-  if (swapError) {
-    console.error('Error swapping folder positions:', swapError)
-    return { error: 'Failed to reorder folders' }
-  }
-
   revalidatePath('/dashboard')
   revalidatePath('/')
 }

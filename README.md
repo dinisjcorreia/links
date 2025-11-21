@@ -1,5 +1,5 @@
 Links
-`links-fawn-iota.vercel.app`
+(`links-fawn-iota.vercel.app`)
 =====
 
 A personal link hub built with Next.js (App Router) and Supabase. Authenticated users can manage a profile, create folders, add/edit/delete links (in folders or at the root), upload an avatar, and reorder everything. The public home page shows the profile and links in the saved order.

@@ -1,7 +1,7 @@
 
 import { createClient } from '@/utils/supabase/server'
 import { redirect } from 'next/navigation'
-import { signOut, addLink, deleteLink, updateLink, createFolder, deleteFolder, updateProfile, updateAvatar, updateAccount } from './actions'
+import { signOut, addLink, deleteLink, updateLink, createFolder, deleteFolder, reorderFolder, reorderLink, updateProfile, updateAvatar, updateAccount } from './actions'
 
 export default async function Dashboard() {
   const supabase = await createClient()
@@ -26,6 +26,7 @@ export default async function Dashboard() {
     .from('folders')
     .select('*')
     .eq('user_id', user.id)
+    .order('position', { ascending: true, nullsFirst: false })
     .order('created_at', { ascending: true })
 
   // Fetch links
@@ -33,6 +34,7 @@ export default async function Dashboard() {
     .from('links')
     .select('*')
     .eq('user_id', user.id)
+    .order('position', { ascending: true, nullsFirst: false })
     .order('created_at', { ascending: true })
 
   // Group links by folder
@@ -111,14 +113,40 @@ export default async function Dashboard() {
               {folders?.map((folder) => (
                 <details key={folder.id} className="group/folder border border-neutral-800 rounded-lg overflow-hidden open:bg-neutral-900/10">
                   <summary className="bg-neutral-900/30 px-4 py-3 flex items-center justify-between border-b border-neutral-800 cursor-pointer hover:bg-neutral-900/50 transition-colors list-none">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
                         <span className="text-neutral-500 transform transition-transform group-open/folder:rotate-90">▶</span>
-                        <h3 className="text-sm font-medium text-white">{folder.title}</h3>
+                        <h3 className="text-sm font-medium text-white truncate">{folder.title}</h3>
                     </div>
-                    <form action={deleteFolder}>
-                      <input type="hidden" name="id" value={folder.id} />
-                      <button className="text-xs text-neutral-500 hover:text-red-400 transition-colors">Delete Folder</button>
-                    </form>
+                    <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1">
+                        <form action={reorderFolder}>
+                          <input type="hidden" name="id" value={folder.id} />
+                          <input type="hidden" name="direction" value="up" />
+                          <button
+                            type="submit"
+                            className="text-[10px] px-2 py-1 rounded border border-transparent text-neutral-500 hover:text-white hover:border-neutral-700 transition-colors"
+                            aria-label="Move folder up"
+                          >
+                            ↑
+                          </button>
+                        </form>
+                        <form action={reorderFolder}>
+                          <input type="hidden" name="id" value={folder.id} />
+                          <input type="hidden" name="direction" value="down" />
+                          <button
+                            type="submit"
+                            className="text-[10px] px-2 py-1 rounded border border-transparent text-neutral-500 hover:text-white hover:border-neutral-700 transition-colors"
+                            aria-label="Move folder down"
+                          >
+                            ↓
+                          </button>
+                        </form>
+                      </div>
+                      <form action={deleteFolder}>
+                        <input type="hidden" name="id" value={folder.id} />
+                        <button className="text-xs text-neutral-500 hover:text-red-400 transition-colors">Delete Folder</button>
+                      </form>
+                    </div>
                   </summary>
                   
                   <div className="p-4 space-y-4 bg-black border-t border-neutral-800">
@@ -151,14 +179,42 @@ export default async function Dashboard() {
                     <div className="space-y-2">
                       {linksByFolder[folder.id]?.map((link) => (
                         <details key={link.id} className="group/link border border-neutral-800 rounded overflow-hidden bg-neutral-900/20 open:bg-neutral-900/40 transition-colors">
-                            <summary className="flex items-center justify-between p-3 cursor-pointer list-none select-none">
+                            <summary className="flex items-center justify-between p-3 cursor-pointer list-none select-none gap-3">
                                 <div className="flex flex-col min-w-0 mr-4">
                                     <span className="text-sm font-medium text-white truncate">{link.title}</span>
                                     <span className="text-xs text-neutral-500 truncate font-mono">{link.url}</span>
                                 </div>
-                                <div className="text-neutral-500 hover:text-white transition-colors px-2">
-                                    <span className="block group-open/link:hidden">✎</span>
-                                    <span className="hidden group-open/link:block">✕</span>
+                                <div className="flex items-center gap-2">
+                                  <div className="flex items-center gap-1">
+                                    <form action={reorderLink}>
+                                      <input type="hidden" name="id" value={link.id} />
+                                      <input type="hidden" name="folder_id" value={folder.id} />
+                                      <input type="hidden" name="direction" value="up" />
+                                      <button
+                                        type="submit"
+                                        className="text-[10px] px-2 py-1 rounded border border-transparent text-neutral-500 hover:text-white hover:border-neutral-700 transition-colors"
+                                        aria-label="Move link up"
+                                      >
+                                        ↑
+                                      </button>
+                                    </form>
+                                    <form action={reorderLink}>
+                                      <input type="hidden" name="id" value={link.id} />
+                                      <input type="hidden" name="folder_id" value={folder.id} />
+                                      <input type="hidden" name="direction" value="down" />
+                                      <button
+                                        type="submit"
+                                        className="text-[10px] px-2 py-1 rounded border border-transparent text-neutral-500 hover:text-white hover:border-neutral-700 transition-colors"
+                                        aria-label="Move link down"
+                                      >
+                                        ↓
+                                      </button>
+                                    </form>
+                                  </div>
+                                  <div className="text-neutral-500 hover:text-white transition-colors px-2">
+                                      <span className="block group-open/link:hidden">✎</span>
+                                      <span className="hidden group-open/link:block">✕</span>
+                                  </div>
                                 </div>
                             </summary>
                             
@@ -231,16 +287,44 @@ export default async function Dashboard() {
             <div className="space-y-2">
                 {rootLinks?.map((link) => (
                 <details key={link.id} className="group/link border border-neutral-800 rounded-lg overflow-hidden bg-black hover:border-neutral-600 transition-colors open:border-neutral-600">
-                    <summary className="flex items-center justify-between p-4 cursor-pointer list-none select-none">
-                        <div className="flex flex-col min-w-0 mr-4">
-                            <span className="text-sm font-medium text-white truncate">{link.title}</span>
-                            <span className="text-xs text-neutral-500 truncate font-mono">{link.url}</span>
+                    <summary className="flex items-center justify-between p-4 cursor-pointer list-none select-none gap-3">
+                      <div className="flex flex-col min-w-0 mr-4">
+                          <span className="text-sm font-medium text-white truncate">{link.title}</span>
+                          <span className="text-xs text-neutral-500 truncate font-mono">{link.url}</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1">
+                          <form action={reorderLink}>
+                            <input type="hidden" name="id" value={link.id} />
+                            <input type="hidden" name="folder_id" value="" />
+                            <input type="hidden" name="direction" value="up" />
+                            <button
+                              type="submit"
+                              className="text-[10px] px-2 py-1 rounded border border-transparent text-neutral-500 hover:text-white hover:border-neutral-700 transition-colors"
+                              aria-label="Move link up"
+                            >
+                              ↑
+                            </button>
+                          </form>
+                          <form action={reorderLink}>
+                            <input type="hidden" name="id" value={link.id} />
+                            <input type="hidden" name="folder_id" value="" />
+                            <input type="hidden" name="direction" value="down" />
+                            <button
+                              type="submit"
+                              className="text-[10px] px-2 py-1 rounded border border-transparent text-neutral-500 hover:text-white hover:border-neutral-700 transition-colors"
+                              aria-label="Move link down"
+                            >
+                              ↓
+                            </button>
+                          </form>
                         </div>
                         <div className="text-neutral-500 hover:text-white transition-colors px-2">
                             <span className="block group-open/link:hidden">✎</span>
                             <span className="hidden group-open/link:block">✕</span>
                         </div>
-                    </summary>
+                      </div>
+                  </summary>
                     
                     <div className="p-4 border-t border-neutral-800 bg-neutral-900/30">
                         <form action={updateLink} className="flex flex-col gap-4">
@@ -278,4 +362,3 @@ export default async function Dashboard() {
     </div>
   )
 }
-

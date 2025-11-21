@@ -42,6 +42,7 @@ create table folders (
   id uuid default gen_random_uuid() primary key,
   user_id uuid references auth.users on delete cascade not null,
   title text not null,
+  position integer,
   created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
@@ -66,6 +67,7 @@ create table links (
   folder_id uuid references folders on delete set null,
   title text not null,
   url text not null,
+  position integer,
   created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
 

@@ -4,6 +4,50 @@ import { createClient } from '@/utils/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 
+type Direction = 'up' | 'down'
+
+async function getNextFolderPosition(supabase: Awaited<ReturnType<typeof createClient>>, userId: string) {
+  const { data, error } = await supabase
+    .from('folders')
+    .select('position')
+    .eq('user_id', userId)
+
+  if (error) {
+    console.error('Error fetching folder positions:', error)
+    return 1
+  }
+
+  const positions = (data ?? [])
+    .map((item) => item.position)
+    .filter((position): position is number => typeof position === 'number')
+
+  const maxPosition = positions.length ? Math.max(...positions) : 0
+  return maxPosition + 1
+}
+
+async function getNextLinkPosition(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  folderId: string | null
+) {
+  let query = supabase.from('links').select('position').eq('user_id', userId)
+  query = folderId ? query.eq('folder_id', folderId) : query.is('folder_id', null)
+
+  const { data, error } = await query
+
+  if (error) {
+    console.error('Error fetching link positions:', error)
+    return 1
+  }
+
+  const positions = (data ?? [])
+    .map((item) => item.position)
+    .filter((position): position is number => typeof position === 'number')
+
+  const maxPosition = positions.length ? Math.max(...positions) : 0
+  return maxPosition + 1
+}
+
 export async function addLink(formData: FormData) {
   const supabase = await createClient()
   
@@ -15,17 +59,21 @@ export async function addLink(formData: FormData) {
 
   const title = formData.get('title') as string
   const url = formData.get('url') as string
-  const folderId = formData.get('folder_id') as string | null
+  const folderIdValue = formData.get('folder_id') as string | null
+  const folderId = folderIdValue && folderIdValue.length > 0 ? folderIdValue : null
 
   if (!title || !url) {
     return { error: 'Title and URL are required' }
   }
 
+  const position = await getNextLinkPosition(supabase, user.id, folderId)
+
   const { error } = await supabase.from('links').insert({
     user_id: user.id,
     title,
     url,
-    folder_id: folderId || null,
+    folder_id: folderId,
+    position,
   })
 
   if (error) {
@@ -106,14 +154,79 @@ export async function createFolder(formData: FormData) {
     return { error: 'Title is required' }
   }
 
+  const position = await getNextFolderPosition(supabase, user.id)
+
   const { error } = await supabase.from('folders').insert({
     user_id: user.id,
     title,
+    position,
   })
 
   if (error) {
     console.error('Error creating folder:', error)
     return { error: 'Failed to create folder' }
+  }
+
+  revalidatePath('/dashboard')
+  revalidatePath('/')
+}
+
+export async function reorderFolder(formData: FormData) {
+  const supabase = await createClient()
+  
+  const { data: { user } } = await supabase.auth.getUser()
+  
+  if (!user) {
+    redirect('/login')
+  }
+
+  const id = formData.get('id') as string
+  const direction = formData.get('direction') as Direction
+
+  if (!id || (direction !== 'up' && direction !== 'down')) {
+    return { error: 'Invalid folder reorder request' }
+  }
+
+  const { data: folders, error } = await supabase
+    .from('folders')
+    .select('id, position, created_at')
+    .eq('user_id', user.id)
+    .order('position', { ascending: true, nullsFirst: false })
+    .order('created_at', { ascending: true })
+
+  if (error) {
+    console.error('Error fetching folders for reorder:', error)
+    return { error: 'Failed to reorder folders' }
+  }
+
+  const orderedFolders = (folders ?? []).map((folder, index) => ({
+    ...folder,
+    position: folder.position ?? index + 1,
+  }))
+
+  const currentIndex = orderedFolders.findIndex((folder) => folder.id === id)
+  if (currentIndex === -1) {
+    return { error: 'Folder not found' }
+  }
+
+  const targetIndex = direction === 'up' ? currentIndex - 1 : currentIndex + 1
+  if (targetIndex < 0 || targetIndex >= orderedFolders.length) {
+    return
+  }
+
+  const current = orderedFolders[currentIndex]
+  const target = orderedFolders[targetIndex]
+
+  const { error: swapError } = await supabase
+    .from('folders')
+    .upsert([
+      { id: current.id, user_id: user.id, position: target.position },
+      { id: target.id, user_id: user.id, position: current.position },
+    ])
+
+  if (swapError) {
+    console.error('Error swapping folder positions:', swapError)
+    return { error: 'Failed to reorder folders' }
   }
 
   revalidatePath('/dashboard')
@@ -137,6 +250,73 @@ export async function deleteFolder(formData: FormData) {
   if (error) {
     console.error('Error deleting folder:', error)
     return { error: 'Failed to delete folder' }
+  }
+
+  revalidatePath('/dashboard')
+  revalidatePath('/')
+}
+
+export async function reorderLink(formData: FormData) {
+  const supabase = await createClient()
+  
+  const { data: { user } } = await supabase.auth.getUser()
+  
+  if (!user) {
+    redirect('/login')
+  }
+
+  const id = formData.get('id') as string
+  const direction = formData.get('direction') as Direction
+  const folderIdValue = formData.get('folder_id') as string | null
+  const folderId = folderIdValue && folderIdValue.length > 0 ? folderIdValue : null
+
+  if (!id || (direction !== 'up' && direction !== 'down')) {
+    return { error: 'Invalid link reorder request' }
+  }
+
+  let query = supabase
+    .from('links')
+    .select('id, position, created_at, folder_id')
+    .eq('user_id', user.id)
+  query = folderId ? query.eq('folder_id', folderId) : query.is('folder_id', null)
+
+  const { data: links, error } = await query
+    .order('position', { ascending: true, nullsFirst: false })
+    .order('created_at', { ascending: true })
+
+  if (error) {
+    console.error('Error fetching links for reorder:', error)
+    return { error: 'Failed to reorder links' }
+  }
+
+  const orderedLinks = (links ?? []).map((link, index) => ({
+    ...link,
+    position: link.position ?? index + 1,
+  }))
+
+  const currentIndex = orderedLinks.findIndex((link) => link.id === id)
+  if (currentIndex === -1) {
+    return { error: 'Link not found' }
+  }
+
+  const targetIndex = direction === 'up' ? currentIndex - 1 : currentIndex + 1
+  if (targetIndex < 0 || targetIndex >= orderedLinks.length) {
+    return
+  }
+
+  const current = orderedLinks[currentIndex]
+  const target = orderedLinks[targetIndex]
+
+  const { error: swapError } = await supabase
+    .from('links')
+    .upsert([
+      { id: current.id, user_id: user.id, folder_id: folderId, position: target.position },
+      { id: target.id, user_id: user.id, folder_id: folderId, position: current.position },
+    ])
+
+  if (swapError) {
+    console.error('Error swapping link positions:', swapError)
+    return { error: 'Failed to reorder links' }
   }
 
   revalidatePath('/dashboard')

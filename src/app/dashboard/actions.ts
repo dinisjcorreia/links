@@ -217,12 +217,22 @@ export async function reorderFolder(formData: FormData) {
   const current = orderedFolders[currentIndex]
   const target = orderedFolders[targetIndex]
 
-  const { error: swapError } = await supabase
+  const { error: firstUpdateError } = await supabase
     .from('folders')
-    .upsert([
-      { id: current.id, user_id: user.id, position: target.position },
-      { id: target.id, user_id: user.id, position: current.position },
-    ])
+    .update({ position: target.position })
+    .eq('id', current.id)
+    .eq('user_id', user.id)
+
+  const { error: secondUpdateError } = await supabase
+    .from('folders')
+    .update({ position: current.position })
+    .eq('id', target.id)
+    .eq('user_id', user.id)
+
+  if (firstUpdateError || secondUpdateError) {
+    console.error('Error swapping folder positions:', firstUpdateError ?? secondUpdateError)
+    return { error: 'Failed to reorder folders' }
+  }
 
   if (swapError) {
     console.error('Error swapping folder positions:', swapError)
@@ -307,15 +317,20 @@ export async function reorderLink(formData: FormData) {
   const current = orderedLinks[currentIndex]
   const target = orderedLinks[targetIndex]
 
-  const { error: swapError } = await supabase
+  const { error: firstUpdateError } = await supabase
     .from('links')
-    .upsert([
-      { id: current.id, user_id: user.id, folder_id: folderId, position: target.position },
-      { id: target.id, user_id: user.id, folder_id: folderId, position: current.position },
-    ])
+    .update({ position: target.position })
+    .eq('id', current.id)
+    .eq('user_id', user.id)
 
-  if (swapError) {
-    console.error('Error swapping link positions:', swapError)
+  const { error: secondUpdateError } = await supabase
+    .from('links')
+    .update({ position: current.position })
+    .eq('id', target.id)
+    .eq('user_id', user.id)
+
+  if (firstUpdateError || secondUpdateError) {
+    console.error('Error swapping link positions:', firstUpdateError ?? secondUpdateError)
     return { error: 'Failed to reorder links' }
   }
 

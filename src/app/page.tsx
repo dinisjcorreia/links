@@ -27,6 +27,7 @@ export default async function Home() {
     .from('folders')
     .select('*')
     .eq('user_id', profile.id)
+    .order('position', { ascending: true, nullsFirst: false })
     .order('created_at', { ascending: true })
 
   // Fetch links
@@ -34,6 +35,7 @@ export default async function Home() {
     .from('links')
     .select('*')
     .eq('user_id', profile.id)
+    .order('position', { ascending: true, nullsFirst: false })
     .order('created_at', { ascending: true })
 
   // Group links by folder
